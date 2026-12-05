@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using TMPro;
@@ -33,6 +34,9 @@ public class RequestorManager : MonoBehaviour
 
     [Min(0.1f)]
     public float wrongMessageDuration = 2.5f;
+
+    [Tooltip("Called once when the requested item is delivered (e.g. to show the Next Level anchor).")]
+    public UnityEvent onDeliveryCompleted = new UnityEvent();
 
     [Header("Audio Feedback")]
     public AudioSource audioSource;
@@ -84,7 +88,7 @@ public class RequestorManager : MonoBehaviour
         if (validItems.Count == 0)
         {
             Debug.LogError("RequestorManager: No valid items assigned.");
-            if (dialogueText != null) dialogueText.text = "No shirts found!";
+            if (dialogueText != null) dialogueText.text = "No items found!";
             return;
         }
 
@@ -225,7 +229,9 @@ public class RequestorManager : MonoBehaviour
         //     replayButton.SetActive(true);
         // }
 
-        Debug.Log($"NPC: Successfully received requested shirt {item.itemName}! Delivery completed.");
+        Debug.Log($"NPC: Successfully received requested item {item.itemName}! Delivery completed.");
+
+        onDeliveryCompleted?.Invoke();
     }
 
     private IEnumerator LockDeliveredItem(Items item)
