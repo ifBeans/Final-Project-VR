@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using TMPro;
 
 public class RequestorManager : MonoBehaviour
@@ -147,6 +148,7 @@ public class RequestorManager : MonoBehaviour
 
     /// <summary>
     /// Attempts to deliver an item to the NPC. ONLY the requested shirt is accepted!
+    /// Called by NPCDeliveryZone when an item enters the NPC's trigger.
     /// </summary>
     public bool DeliverItem(Items broughtItem)
     {
@@ -182,20 +184,8 @@ public class RequestorManager : MonoBehaviour
             feedbackRoutine = null;
         }
 
-        // Snap and lock the delivered shirt into the delivery stand/point
-        if (deliveryPoint != null)
-        {
-            var rb = item.GetComponent<Rigidbody>();
-            if (rb != null)
-            {
-                rb.isKinematic = true;
-                rb.linearVelocity = Vector3.zero;
-                rb.angularVelocity = Vector3.zero;
-            }
-
-            item.transform.position = deliveryPoint.position;
-            item.transform.rotation = deliveryPoint.rotation;
-        }
+        // Take the shirt out of the player's hand and lock it onto the delivery point
+        StartCoroutine(LockDeliveredItem(item));
 
         if (questionMarkText != null)
         {
@@ -236,6 +226,38 @@ public class RequestorManager : MonoBehaviour
         // }
 
         Debug.Log($"NPC: Successfully received requested shirt {item.itemName}! Delivery completed.");
+    }
+
+    private IEnumerator LockDeliveredItem(Items item)
+    {
+        // The shirt usually touches the NPC while it is still in the player's hand.
+        // Release it from XRI first and stop it being grabbed again, otherwise it jumps
+        // back to the hand and XRI's detach makes it non-kinematic so it falls off.
+        var grab = item.GetComponent<XRGrabInteractable>();
+        if (grab != null)
+        {
+            if (grab.isSelected && grab.interactionManager != null)
+            {
+                grab.interactionManager.CancelInteractableSelection((IXRSelectInteractable)grab);
+            }
+            grab.enabled = false;
+        }
+
+        // Let XRI finish its detach before taking over the Rigidbody
+        yield return new WaitForFixedUpdate();
+
+        var rb = item.GetComponent<Rigidbody>();
+        if (rb != null)
+        {
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+            rb.isKinematic = true;
+        }
+
+        if (deliveryPoint != null)
+        {
+            item.transform.SetPositionAndRotation(deliveryPoint.position, deliveryPoint.rotation);
+        }
     }
 
     private void RejectDelivery(Items wrongItem)
@@ -290,7 +312,15 @@ public class RequestorManager : MonoBehaviour
             if (rb != null)
             {
                 rb.isKinematic = false;
+                rb.useGravity = true;
             }
+
+            var grab = deliveredItem.GetComponent<XRGrabInteractable>();
+            if (grab != null)
+            {
+                grab.enabled = true;
+            }
+
             deliveredItem = null;
         }
 
@@ -309,14 +339,5 @@ public class RequestorManager : MonoBehaviour
 
         SelectRandomItem();
         Debug.Log("New NPC request started!");
-    }
-
-    private void OnTriggerEnter(Collider other)
-    {
-        Items item = other.GetComponentInParent<Items>();
-        if (item != null)
-        {
-            DeliverItem(item);
-        }
     }
 }
